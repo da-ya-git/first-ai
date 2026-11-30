@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>月次の損益・損益分岐点シミュレーター</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2430;
+    --muted: #667085;
+    --line: #e1e4ea;
+    --accent: #1d5fa8;
+    --accent-soft: #e8f0fa;
+    --profit: #1f7a4d;
+    --loss: #b42318;
+    font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6; font-size: 16px; }
+  main { max-width: 680px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.25rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  .lead { color: var(--muted); font-size: 0.9rem; margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input[type="number"] {
+    width: 100%; min-height: 44px; padding: 8px 10px; font-size: 16px;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text);
+  }
+  .field { margin-bottom: 14px; }
+  .hint { color: var(--muted); font-size: 0.82rem; margin-top: 4px; }
+  .row { display: flex; gap: 12px; align-items: center; }
+  .row input[type="range"] { flex: 1; min-height: 44px; accent-color: var(--accent); }
+  .row input[type="number"] { width: 130px; flex: none; }
+  .unit { color: var(--muted); white-space: nowrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .banner { border-radius: 12px; padding: 16px; margin-bottom: 16px; color: #fff; }
+  .banner.profit { background: var(--profit); }
+  .banner.loss { background: var(--loss); }
+  .banner .label { font-size: 0.85rem; opacity: 0.92; }
+  .banner .big { font-size: 1.5rem; font-weight: 700; margin: 2px 0; }
+  .banner .sub { font-size: 0.9rem; }
+
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fbfcfd; }
+  .kpi .k { font-size: 0.8rem; color: var(--muted); }
+  .kpi .v { font-size: 1.1rem; font-weight: 700; }
+
+  .bar-wrap { margin-top: 12px; }
+  .bar-label { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); }
+  .bar { position: relative; height: 18px; background: #eef0f4; border-radius: 9px; overflow: hidden; margin-top: 4px; }
+  .bar-fill { height: 100%; background: var(--accent); width: 0; transition: width 0.2s; }
+  .bar-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #222; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+  td { padding: 8px 4px; border-bottom: 1px solid var(--line); }
+  td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  tr.total td { font-weight: 700; border-top: 2px solid var(--text); }
+  .neg { color: var(--loss); }
+
+  .note {
+    font-size: 0.85rem; color: var(--muted); background: #fffbea;
+    border: 1px solid #f0e2a8; border-radius: 8px; padding: 10px 12px; margin-top: 12px;
+  }
+  button {
+    min-height: 44px; padding: 10px 16px; font-size: 0.95rem; font-weight: 600;
+    border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--text);
+    cursor: pointer; width: 100%;
+  }
+  @media (max-width: 480px) {
+    .grid2, .kpis { grid-template-columns: 1fr; }
+    .row input[type="number"] { width: 110px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>月次の損益・損益分岐点シミュレーター</h1>
+  <p class="lead">数値はすべて架空の例です。自院の数字を入力して使ってください。入力は手入力のみで、外部へ送信されません。</p>
+
+  <section class="card" aria-label="入力">
+    <h2>1. 月の見込み</h2>
+
+    <div class="field">
+      <label for="patientsNum">月の延べ患者数（利用者数）</label>
+      <div class="row">
+        <input type="range" id="patientsRange" min="0" max="6000" step="10" value="3000" aria-label="患者数（スライダー）">
+        <input type="number" id="patientsNum" min="0" step="10" value="3000" inputmode="numeric" aria-label="患者数（数値）">
+      </div>
+      <div class="hint">例: 1日100人 × 稼働30日 = 3,000人</div>
+    </div>
+
+    <div class="grid2">
+      <div class="field">
+        <label for="unitPrice">1人あたり単価（円）</label>
+        <input type="number" id="unitPrice" min="0" step="100" value="6000" inputmode="numeric">
+        <div class="hint">自己負担分を含む診療・介護の売上単価（架空）</div>
+      </div>
+      <div class="field">
+        <label for="materialRate">材料費・薬剤費などの割合（%）</label>
+        <input type="number" id="materialRate" min="0" max="99" step="0.5" value="12" inputmode="decimal">
+        <div class="hint">売上に対する変動費の割合</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="固定費">
+    <h2>2. 毎月かかる費用（固定費）</h2>
+    <div class="grid2">
+      <div class="field">
+        <label for="laborCost">人件費（円）</label>
+        <input type="number" id="laborCost" min="0" step="10000" value="9000000" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label for="fixedCost">それ以外の固定費（円）</label>
+        <input type="number" id="fixedCost" min="0" step="10000" value="2500000" inputmode="numeric">
+        <div class="hint">家賃・リース・減価償却・保険など</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-live="polite" aria-label="結果">
+    <h2>3. 結果</h2>
+    <div class="banner" id="banner">
+      <div class="label" id="bannerLabel">月の利益（見込み）</div>
+      <div class="big" id="bannerBig">—</div>
+      <div class="sub" id="bannerSub"></div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="k">月の売上</div><div class="v" id="kSales">—</div></div>
+      <div class="kpi"><div class="k">損益分岐点の患者数</div><div class="v" id="kBep">—</div></div>
+      <div class="kpi"><div class="k">人件費率</div><div class="v" id="kLabor">—</div></div>
+      <div class="kpi"><div class="k">限界利益率</div><div class="v" id="kMargin">—</div></div>
+    </div>
+
+    <div class="bar-wrap">
+      <div class="bar-label"><span>現在の患者数 / 損益分岐点</span><span id="barText"></span></div>
+      <div class="bar" role="img" aria-label="患者数と損益分岐点の比較">
+        <div class="bar-fill" id="barFill"></div>
+        <div class="bar-mark" id="barMark"></div>
+      </div>
+    </div>
+
+    <table style="margin-top:16px;">
+      <tbody id="plTable"></tbody>
+    </table>
+
+    <div class="note" id="warn" style="display:none;"></div>
+  </section>
+
+  <section class="card">
+    <h2>4. 補足</h2>
+    <p class="hint" style="margin:0 0 8px;">損益分岐点の患者数 = 固定費 ÷ (単価 × (1 − 変動費率))。上の式は、売上から変動費を引いた「限界利益」で固定費を回収できる人数を求めています。</p>
+    <button type="button" id="reset">初期値（架空の例）に戻す</button>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var DEFAULTS = {
+    patients: 3000,
+    unitPrice: 6000,
+    materialRate: 12,
+    laborCost: 9000000,
+    fixedCost: 2500000
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {
+    pRange: $("patientsRange"), pNum: $("patientsNum"),
+    unit: $("unitPrice"), mat: $("materialRate"),
+    labor: $("laborCost"), fixed: $("fixedCost"),
+    banner: $("banner"), bLabel: $("bannerLabel"), bBig: $("bannerBig"), bSub: $("bannerSub"),
+    kSales: $("kSales"), kBep: $("kBep"), kLabor: $("kLabor"), kMargin: $("kMargin"),
+    barFill: $("barFill"), barMark: $("barMark"), barText: $("barText"),
+    pl: $("plTable"), warn: $("warn"), reset: $("reset")
+  };
+
+  function num(input, fallback) {
+    var v = parseFloat(input.value);
+    return isNaN(v) ? fallback : v;
+  }
+
+  function yen(n) {
+    var s = Math.round(n).toLocaleString("ja-JP");
+    return (n < 0 ? "-" : "") + "¥" + s.replace("-", "");
+  }
+
+  function pct(n) {
+    return isFinite(n) ? (Math.round(n * 10) / 10).toFixed(1) + "%" : "—";
+  }
+
+  function setValues(v) {
+    els.pRange.value = Math.min(v.patients, 6000);
+    els.pNum.value = v.patients;
+    els.unit.value = v.unitPrice;
+    els.mat.value = v.materialRate;
+    els.labor.value = v.laborCost;
+    els.fixed.value = v.fixedCost;
+  }
+
+  function readValues() {
+    return {
+      patients: Math.max(0, num(els.pNum, 0)),
+      unitPrice: Math.max(0, num(els.unit, 0)),
+      materialRate: Math.min(Math.max(num(els.mat, 0), 0), 99),
+      laborCost: Math.max(0, num(els.labor, 0)),
+      fixedCost: Math.max(0, num(els.fixed, 0))
+    };
+  }
+
+  function row(label, value, cls, total) {
+    return '<tr class="' + (total ? "total" : "") + '"><td>' + label + '</td><td class="num ' + (cls || "") + '">' + value + "</td></tr>";
+  }
+
+  function render() {
+    var v = readValues();
+    var sales = v.patients * v.unitPrice;
+    var variable = sales * v.materialRate / 100;
+    var margin = sales - variable;                 // 限界利益
+    var fixed = v.laborCost + v.fixedCost;
+    var profit = margin - fixed;
+    var marginRate = sales > 0 ? margin / sales : NaN;
+    var laborRate = sales > 0 ? v.laborCost / sales * 100 : NaN;
+    var bep = marginRate > 0 && v.unitPrice > 0 ? fixed / (v.unitPrice * (1 - v.materialRate / 100)) : NaN;
+
+    // 結果バナー
+    var isProfit = profit >= 0;
+    els.banner.className = "banner " + (isProfit ? "profit" : "loss");
+    els.bLabel.textContent = isProfit ? "月の利益（見込み）" : "月の損失（見込み）";
+    els.bBig.textContent = yen(profit);
+    els.bSub.textContent = isFinite(bep)
+      ? (isProfit ? "損益分岐点を " + Math.round(v.patients - bep).toLocaleString("ja-JP") + "人上回っています"
+                  : "あと " + Math.ceil(bep - v.patients).toLocaleString("ja-JP") + "人で損益分岐点に届きます")
+      : "単価と変動費率の設定を確認してください";
+
+    // KPI
+    els.kSales.textContent = yen(sales);
+    els.kBep.textContent = isFinite(bep) ? Math.ceil(bep).toLocaleString("ja-JP") + "人" : "—";
+    els.kLabor.textContent = pct(laborRate);
+    els.kMargin.textContent = pct(marginRate * 100);
+
+    // 患者数バー（損益分岐点を基準に最大を決める）
+    var maxRef = Math.max(v.patients, isFinite(bep) ? bep : 0, 1) * 1.25;
+    els.barFill.style.width = Math.min(v.patients / maxRef * 100, 100) + "%";
+    if (isFinite(bep)) {
+      els.barMark.style.left = Math.min(bep / maxRef * 100, 100) + "%";
+      els.barMark.style.display = "block";
+      els.barText.textContent = Math.round(v.patients).toLocaleString("ja-JP") + "人 / " + Math.ceil(bep).toLocaleString("ja-JP") + "人";
+    } else {
+      els.barMark.style.display = "none";
+      els.barText.textContent = Math.round(v.patients).toLocaleString("ja-JP") + "人 / —";
+    }
+
+    // 損益表
+    els.pl.innerHTML =
+      row("売上", yen(sales)) +
+      row("変動費（材料費など）", "−" + yen(variable)) +
+      row("限界利益", yen(margin), "", true) +
+      row("人件費", "−" + yen(v.laborCost)) +
+      row("それ以外の固定費", "−" + yen(v.fixedCost)) +
+      row("月の利益（損失）", yen(profit), profit < 0 ? "neg" : "", true);
+
+    // 注意表示
+    var msgs = [];
+    if (v.unitPrice <= 0) msgs.push("単価が0のため、損益分岐点は計算できません。");
+    if (marginRate <= 0 && sales > 0) msgs.push("限界利益が0以下のため、患者数を増やしても固定費を回収できません。変動費率や単価を確認してください。");
+    if (msgs.length) {
+      els.warn.style.display = "block";
+      els.warn.textContent = msgs.join(" ");
+    } else {
+      els.warn.style.display = "none";
+      els.warn.textContent = "";
+    }
+  }
+
+  // 患者数の同期
+  els.pRange.addEventListener("input", function () {
+    els.pNum.value = els.pRange.value;
+    render();
+  });
+  els.pNum.addEventListener("input", function () {
+    var n = num(els.pNum, NaN);
+    if (!isNaN(n)) els.pRange.value = Math.min(Math.max(n, 0), 6000);
+    render();
+  });
+
+  ["unit", "mat", "labor", "fixed"].forEach(function (k) {
+    els[k].addEventListener("input", render);
+  });
+
+  els.reset.addEventListener("click", function () {
+    setValues(DEFAULTS);
+    render();
+  });
+
+  setValues(DEFAULTS);
+  render();
+})();
+</script>
+</body>
+</html>
