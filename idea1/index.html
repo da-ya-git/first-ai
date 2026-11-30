@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>近くのNACS充電ステーション</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --text: #1d2129;
+    --muted: #697080;
+    --line: #dfe2e8;
+    --accent: #c62828;
+    --accent-soft: #fdeaea;
+    --ok: #1f7a4d;
+    font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6; font-size: 16px; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.25rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  .lead { color: var(--muted); font-size: 0.9rem; margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input[type="text"], input[type="number"] {
+    width: 100%; min-height: 44px; padding: 8px 10px; font-size: 16px;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text);
+  }
+  .field { margin-bottom: 14px; }
+  .hint { color: var(--muted); font-size: 0.82rem; margin-top: 4px; }
+  .row { display: flex; gap: 12px; align-items: center; }
+  .row input[type="range"] { flex: 1; min-height: 44px; accent-color: var(--accent); }
+  .row .val { min-width: 74px; text-align: right; font-weight: 700; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 600; min-height: 44px; }
+  .check input { width: 22px; height: 22px; accent-color: var(--accent); }
+
+  button {
+    min-height: 48px; padding: 10px 16px; font-size: 1rem; font-weight: 600;
+    border: none; border-radius: 10px; background: var(--accent); color: #fff; cursor: pointer; width: 100%;
+  }
+  button.sub { background: #fff; color: var(--text); border: 1px solid var(--line); }
+  button:active { opacity: 0.85; }
+  .btns { display: grid; gap: 10px; }
+
+  .status { font-size: 0.9rem; color: var(--muted); min-height: 1.4em; margin: 10px 0 0; }
+  .status.ok { color: var(--ok); }
+
+  .station {
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px;
+    display: flex; justify-content: space-between; gap: 12px; align-items: flex-start;
+  }
+  .station .name { font-weight: 700; }
+  .station .meta { font-size: 0.85rem; color: var(--muted); }
+  .station .dist { font-size: 1.1rem; font-weight: 700; white-space: nowrap; color: var(--accent); }
+  .tag { display: inline-block; font-size: 0.75rem; font-weight: 700; background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
+  .empty { color: var(--muted); text-align: center; padding: 16px 0; }
+  .note { font-size: 0.85rem; color: var(--muted); background: #fffbea; border: 1px solid #f0e2a8; border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+  a.maplink { display: block; text-align: center; margin-top: 10px; color: var(--accent); font-weight: 600; text-decoration: none; min-height: 44px; line-height: 44px; }
+  @media (max-width: 480px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>近くのNACS充電ステーション</h1>
+  <p class="lead">現在地を取得して、登録した充電ステーションまでの距離を表示します。位置情報はこのブラウザの中だけで計算します。</p>
+
+  <section class="card" aria-label="現在地">
+    <h2>1. 現在地</h2>
+    <div class="btns">
+      <button type="button" id="locBtn">現在地を取得する</button>
+    </div>
+    <p class="status" id="locStatus">まだ取得していません。</p>
+
+    <div class="grid2" style="margin-top:12px;">
+      <div class="field">
+        <label for="lat">緯度（手入力もできます）</label>
+        <input type="number" id="lat" step="0.0001" inputmode="decimal" value="35.6812">
+      </div>
+      <div class="field">
+        <label for="lng">経度（手入力もできます）</label>
+        <input type="number" id="lng" step="0.0001" inputmode="decimal" value="139.7671">
+      </div>
+    </div>
+    <div class="hint">初期値は架空の位置（東京駅付近）です。現在地を取得できない場合はここに入力してください。</div>
+  </section>
+
+  <section class="card" aria-label="検索条件">
+    <h2>2. 探す範囲</h2>
+    <div class="field">
+      <label for="radius">範囲</label>
+      <div class="row">
+        <input type="range" id="radius" min="1" max="50" step="1" value="10" aria-label="範囲（スライダー）">
+        <span class="val" id="radiusVal">10 km</span>
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" id="onlyNacs" checked>
+      NACS対応のみ表示
+    </label>
+  </section>
+
+  <section class="card" aria-label="結果">
+    <h2>3. 近くの充電ステーション</h2>
+    <div id="results"></div>
+    <a class="maplink" id="mapLink" href="#" target="_blank" rel="noopener">この場所の周りを地図アプリで見る</a>
+  </section>
+
+  <section class="card" aria-label="登録">
+    <h2>4. 充電ステーションを追加</h2>
+    <div class="field">
+      <label for="sName">名前</label>
+      <input type="text" id="sName" placeholder="例: ○○ショッピングセンター" maxlength="40">
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label for="sLat">緯度</label>
+        <input type="number" id="sLat" step="0.0001" inputmode="decimal" placeholder="35.6800">
+      </div>
+      <div class="field">
+        <label for="sLng">経度</label>
+        <input type="number" id="sLng" step="0.0001" inputmode="decimal" placeholder="139.7600">
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label for="sKw">出力（kW）</label>
+        <input type="number" id="sKw" min="1" step="1" inputmode="numeric" placeholder="50">
+      </div>
+      <div class="field">
+        <label class="check" style="margin-top:22px;">
+          <input type="checkbox" id="sNacs" checked>
+          NACS対応
+        </label>
+      </div>
+    </div>
+    <div class="btns">
+      <button type="button" id="addBtn">この内容で追加する</button>
+    </div>
+    <p class="status" id="addStatus"></p>
+    <div class="note">登録したデータは、このブラウザのみに保存されます（再読み込みしても残ります）。ほかの人とは共有されません。</div>
+  </section>
+
+  <section class="card" aria-label="削除">
+    <h2>5. 登録を整える</h2>
+    <div class="btns">
+      <button type="button" class="sub" id="resetBtn">登録を初期の例に戻す</button>
+    </div>
+    <div class="note">初期の例は架空のデータです。実在の充電ステーションの位置・対応状況は、必ず公式アプリや地図で確認してください。</div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "idea1-stations-v1";
+
+  // 架空の例（実在の施設ではありません）
+  var SAMPLE = [
+    { name: "例: 駅前パーキング A", lat: 35.6835, lng: 139.7650, kw: 90, nacs: true },
+    { name: "例: 商業施設 B 立体駐車場", lat: 35.6770, lng: 139.7700, kw: 50, nacs: true },
+    { name: "例: 病院 C 駐車場", lat: 35.6900, lng: 139.7580, kw: 22, nacs: false },
+    { name: "例: 道の駅 D", lat: 35.6600, lng: 139.7800, kw: 150, nacs: true },
+    { name: "例: 会館 E 駐車場", lat: 35.7000, lng: 139.7300, kw: 50, nacs: false }
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var el = {
+    locBtn: $("locBtn"), locStatus: $("locStatus"),
+    lat: $("lat"), lng: $("lng"),
+    radius: $("radius"), radiusVal: $("radiusVal"), onlyNacs: $("onlyNacs"),
+    results: $("results"), mapLink: $("mapLink"),
+    sName: $("sName"), sLat: $("sLat"), sLng: $("sLng"), sKw: $("sKw"), sNacs: $("sNacs"),
+    addBtn: $("addBtn"), addStatus: $("addStatus"), resetBtn: $("resetBtn")
+  };
+
+  // 登録データの読み書き（失敗しても画面は動く）
+  function loadStations() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr;
+      }
+    } catch (e) { /* 保存できない環境では初期の例を使う */ }
+    return SAMPLE.slice();
+  }
+
+  function saveStations(list) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); return true; }
+    catch (e) { return false; }
+  }
+
+  var stations = loadStations();
+
+  // 2点間の距離（km）。ハーバーサイン式
+  function distanceKm(lat1, lng1, lat2, lng2) {
+    var R = 6371;
+    var toRad = function (d) { return d * Math.PI / 180; };
+    var dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function here() {
+    return { lat: parseFloat(el.lat.value), lng: parseFloat(el.lng.value) };
+  }
+
+  function validPos(p) {
+    return !isNaN(p.lat) && !isNaN(p.lng) && p.lat >= -90 && p.lat <= 90 && p.lng >= -180 && p.lng <= 180;
+  }
+
+  function render() {
+    el.radiusVal.textContent = el.radius.value + " km";
+    var p = here();
+    if (!validPos(p)) {
+      el.results.innerHTML = '<div class="empty">緯度・経度を正しく入力してください。</div>';
+      el.mapLink.href = "#";
+      return;
+    }
+
+    var r = parseFloat(el.radius.value);
+    var list = stations.map(function (s, i) {
+      return { s: s, i: i, d: distanceKm(p.lat, p.lng, s.lat, s.lng) };
+    }).filter(function (x) {
+      return x.d <= r && (!el.onlyNacs.checked || x.s.nacs);
+    }).sort(function (a, b) { return a.d - b.d; });
+
+    if (list.length === 0) {
+      el.results.innerHTML = '<div class="empty">この範囲に該当する充電ステーションはありません。範囲を広げるか、登録を追加してください。</div>';
+    } else {
+      el.results.innerHTML = list.map(function (x) {
+        return '<div class="station">' +
+          '<div><div class="name">' + esc(x.s.name) + (x.s.nacs ? '<span class="tag">NACS</span>' : '') + '</div>' +
+          '<div class="meta">' + (x.s.kw ? esc(x.s.kw) + ' kW' : '出力未入力') + '</div></div>' +
+          '<div class="dist">' + (x.d < 1 ? Math.round(x.d * 1000) + ' m' : x.d.toFixed(1) + ' km') + '</div>' +
+          '</div>';
+      }).join("");
+    }
+
+    el.mapLink.href = "https://www.google.com/maps/search/EV+charging+station/@" +
+      p.lat.toFixed(5) + "," + p.lng.toFixed(5) + ",14z";
+  }
+
+  // 現在地（ブラウザの位置情報を使用。外部APIは使いません）
+  el.locBtn.addEventListener("click", function () {
+    if (!navigator.geolocation) {
+      el.locStatus.textContent = "このブラウザは位置情報に対応していません。緯度・経度を手入力してください。";
+      el.locStatus.className = "status";
+      return;
+    }
+    el.locStatus.textContent = "現在地を取得しています…";
+    el.locStatus.className = "status";
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      el.lat.value = pos.coords.latitude.toFixed(4);
+      el.lng.value = pos.coords.longitude.toFixed(4);
+      el.locStatus.textContent = "現在地を取得しました。";
+      el.locStatus.className = "status ok";
+      render();
+    }, function () {
+      el.locStatus.textContent = "現在地を取得できませんでした。位置情報の許可を確認するか、緯度・経度を手入力してください。";
+      el.locStatus.className = "status";
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  });
+
+  ["lat", "lng", "radius", "onlyNacs"].forEach(function (k) {
+    el[k].addEventListener("input", render);
+    el[k].addEventListener("change", render);
+  });
+
+  // 登録
+  el.addBtn.addEventListener("click", function () {
+    var name = el.sName.value.trim();
+    var lat = parseFloat(el.sLat.value), lng = parseFloat(el.sLng.value);
+    var kw = parseFloat(el.sKw.value);
+    if (!name) { el.addStatus.textContent = "名前を入力してください。"; el.addStatus.className = "status"; return; }
+    if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      el.addStatus.textContent = "緯度・経度を正しく入力してください。"; el.addStatus.className = "status"; return;
+    }
+    stations.push({ name: name, lat: lat, lng: lng, kw: isNaN(kw) ? null : kw, nacs: el.sNacs.checked });
+    var saved = saveStations(stations);
+    el.sName.value = ""; el.sLat.value = ""; el.sLng.value = ""; el.sKw.value = "";
+    el.addStatus.textContent = "追加しました。" + (saved ? "" : "（このブラウザには保存できませんでした。）");
+    el.addStatus.className = "status ok";
+    render();
+  });
+
+  el.resetBtn.addEventListener("click", function () {
+    stations = SAMPLE.slice();
+    saveStations(stations);
+    el.addStatus.textContent = "初期の例に戻しました。";
+    el.addStatus.className = "status ok";
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
